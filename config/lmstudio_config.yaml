@@ -1,0 +1,52 @@
+# LMStudio 설정 파일
+# RTX 3090 x2에서 Gemma3 구동용
+
+llm_server:
+  # LMStudio API 엔드포인트
+  base_url: "http://localhost:1234/v1"
+
+  # 사용 모델 (LMStudio에서 로드된 모델명)
+  model: "gemma3"
+
+  # 생성 파라미터
+  temperature: 0.9          # 높은 창의성 (0.0 ~ 2.0)
+  top_p: 0.95              # 다양성 (0.0 ~ 1.0)
+  max_tokens: 2048         # 최대 토큰 수
+
+  # 요청 타임아웃 (초)
+  timeout: 300
+
+llm_generation:
+  # 기본 프롬프트 온도
+  default_temperature: 0.9
+
+  # JSON 강제 생성 여부
+  force_json: true
+
+  # 자동 재시도
+  max_retries: 2
+  retry_delay: 1.0         # 초
+
+logging:
+  # 로그 레벨
+  level: "INFO"
+
+  # LLM 호출 로깅
+  log_llm_calls: true
+  log_prompts: false       # 전체 프롬프트 로깅 (장황할 수 있음)
+
+performance:
+  # 병렬 LLM 요청 수
+  max_concurrent_requests: 2
+
+  # 캐싱 활성화
+  enable_prompt_caching: true
+  cache_size_mb: 100
+
+# 시뮬레이션 기본 설정
+simulation_defaults:
+  turns_per_year: 4
+  entity_batch_size: 10    # 한 번에 처리할 Entity 수
+
+  # LLM 호출 여부 (디버깅용)
+  use_llm: true            # false면 더미 데이터 사용
