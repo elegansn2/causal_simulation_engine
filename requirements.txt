@@ -1,0 +1,8 @@
+# Causal Simulation Engine - Dependencies
+
+# Core dependencies
+networkx>=3.0          # Graph algorithms and relationship management
+numpy>=1.24            # Numerical computations
+requests>=2.28         # HTTP client for LMStudio API
+pyyaml>=6.0            # YAML configuration parsing
+psutil>=5.9            # System monitoring and resource tracking
