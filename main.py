@@ -11,6 +11,7 @@ from datetime import datetime
 from core.initialization import SimulationInitializer, InteractiveInitializer
 from core.turn_orchestrator import TurnOrchestrator
 from infrastructure.disk_io_manager import DiskIOManager
+from infrastructure.llm_client import LMStudioClient, set_llm_client
 
 
 # 로깅 설정
@@ -68,6 +69,11 @@ class SimulationRunner:
 
         # 초기화 실행
         init_data = initializer.initialize_from_user_input(user_config)
+
+        # LLM 클라이언트 초기화 (새 연결)
+        llm_client = LMStudioClient()
+        set_llm_client(llm_client)
+        self.logger.info(f"LLM Client initialized: connected={llm_client.is_connected}")
 
         # 시뮬레이션 실행 준비
         disk_io = DiskIOManager(sim_dir)

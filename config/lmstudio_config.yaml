@@ -3,10 +3,12 @@
 
 llm_server:
   # LMStudio API 엔드포인트
-  base_url: "http://localhost:1234/v1"
+  # "auto"로 설정하면 WSL 환경에서 Windows 호스트 IP를 자동 감지
+  base_url: "auto"
+  port: 1234
 
   # 사용 모델 (LMStudio에서 로드된 모델명)
-  model: "gemma3"
+  model: "google/gemma-3-27b"
 
   # 생성 파라미터
   temperature: 0.9          # 높은 창의성 (0.0 ~ 2.0)

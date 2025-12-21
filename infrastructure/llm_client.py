@@ -6,17 +6,69 @@ RTX 3090 x2에서 구동되는 LMStudio Gemma3를 사용
 import requests
 import json
 import logging
-import threading
+import subprocess
+import platform
 from typing import Optional, Dict, Any
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
+
+
+def get_wsl_host_ip() -> str:
+    """WSL 환경에서 Windows 호스트 IP를 자동으로 감지"""
+    # WSL 환경인지 확인
+    try:
+        with open('/proc/version', 'r') as f:
+            if 'microsoft' not in f.read().lower():
+                # WSL이 아니면 localhost 반환
+                return "127.0.0.1"
+    except FileNotFoundError:
+        return "127.0.0.1"
+
+    # 방법 1: ip route로 기본 게이트웨이 확인
+    try:
+        result = subprocess.run(
+            ['ip', 'route', 'show', 'default'],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            # "default via 172.18.176.1 dev eth0" 형태에서 IP 추출
+            parts = result.stdout.strip().split()
+            if len(parts) >= 3 and parts[0] == 'default' and parts[1] == 'via':
+                host_ip = parts[2]
+                logger.info(f"WSL 호스트 IP 자동 감지: {host_ip}")
+                return host_ip
+    except Exception as e:
+        logger.warning(f"ip route 명령 실패: {e}")
+
+    # 방법 2: /etc/resolv.conf에서 nameserver 확인
+    try:
+        with open('/etc/resolv.conf', 'r') as f:
+            for line in f:
+                if line.startswith('nameserver'):
+                    host_ip = line.split()[1]
+                    # 127.0.0.x는 건너뛰기
+                    if not host_ip.startswith('127.'):
+                        logger.info(f"WSL 호스트 IP (resolv.conf): {host_ip}")
+                        return host_ip
+    except Exception as e:
+        logger.warning(f"resolv.conf 읽기 실패: {e}")
+
+    # 폴백: 기본 IP
+    logger.warning("WSL 호스트 IP 감지 실패, localhost 사용")
+    return "127.0.0.1"
+
+
+def get_lmstudio_base_url(port: int = 1234) -> str:
+    """LMStudio API 기본 URL 생성 (WSL 환경 자동 감지)"""
+    host_ip = get_wsl_host_ip()
+    return f"http://{host_ip}:{port}/v1"
 
 
 @dataclass
 class LMStudioConfig:
     """LMStudio 설정"""
-    base_url: str = "http://localhost:1234/v1"
+    base_url: str = field(default_factory=lambda: get_lmstudio_base_url())
     model: str = "google/gemma-3-27b"
     temperature: float = 0.9
     top_p: float = 0.95

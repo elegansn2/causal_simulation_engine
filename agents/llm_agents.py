@@ -101,7 +101,9 @@ Turn {time_span.get('from', 0)} ~ {time_span.get('to', 1)}
                 # Fallback: 더미 응답
                 return self._generate_fallback_response(task)
 
-            data = response.get('data', {})
+            # 중첩된 데이터 구조 처리 (LLM이 {"result": ..., "data": {...}} 형태로 응답)
+            raw_data = response.get('data', {})
+            data = raw_data.get('data', raw_data) if isinstance(raw_data, dict) else {}
 
             return {
                 'entity_id': task.input.get('entity_profile', {}).get('id'),
@@ -272,7 +274,9 @@ Entity의 심리 상태와 의사결정을 분석하세요.
                 logger.warning(f"LLM 호출 실패: {response.get('message', 'Unknown error')}")
                 return self._generate_fallback_psychology(task)
 
-            data = response.get('data', {})
+            # 중첩된 데이터 구조 처리
+            raw_data = response.get('data', {})
+            data = raw_data.get('data', raw_data) if isinstance(raw_data, dict) else {}
 
             return {
                 'entity_id': task.input.get('entity_id'),
