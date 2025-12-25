@@ -64,3 +64,19 @@ def is_llm_enabled() -> bool:
     """LLM 사용 여부"""
     config = load_lmstudio_config()
     return config.get('simulation_defaults', {}).get('use_llm', True)
+
+
+def get_active_provider() -> str:
+    """활성 LLM provider 조회"""
+    config = load_lmstudio_config()
+    return config.get('llm_provider', {}).get('active', 'lmstudio')
+
+
+def get_claude_code_config() -> Dict[str, Any]:
+    """Claude Code CLI 설정 조회"""
+    config = load_lmstudio_config()
+    return config.get('claude_code', {
+        'timeout': 300,
+        'model': 'sonnet',
+        'max_tokens': 2048
+    })

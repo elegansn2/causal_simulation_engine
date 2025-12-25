@@ -8,7 +8,10 @@ import json
 import logging
 import subprocess
 import platform
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Union, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .claude_code_client import ClaudeCodeClient
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -280,11 +283,14 @@ JSON 응답:"""
         )
 
 
+# LLM 클라이언트 타입 (LMStudioClient 또는 ClaudeCodeClient)
+LLMClient = Union['LMStudioClient', 'ClaudeCodeClient']
+
 # 글로벌 클라이언트 인스턴스
-_llm_client: Optional[LMStudioClient] = None
+_llm_client: Optional[LLMClient] = None
 
 
-def get_llm_client(config: Optional[LMStudioConfig] = None) -> LMStudioClient:
+def get_llm_client(config: Optional[LMStudioConfig] = None) -> LLMClient:
     """LLM 클라이언트 싱글톤 반환"""
     global _llm_client
 
@@ -294,7 +300,13 @@ def get_llm_client(config: Optional[LMStudioConfig] = None) -> LMStudioClient:
     return _llm_client
 
 
-def set_llm_client(client: LMStudioClient) -> None:
-    """LLM 클라이언트 설정"""
+def set_llm_client(client: LLMClient) -> None:
+    """LLM 클라이언트 설정 (provider 전환 지원)"""
     global _llm_client
     _llm_client = client
+
+
+def reset_llm_client() -> None:
+    """LLM 클라이언트 싱글톤 초기화"""
+    global _llm_client
+    _llm_client = None

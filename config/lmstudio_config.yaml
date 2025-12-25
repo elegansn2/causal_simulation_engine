@@ -1,6 +1,12 @@
-# LMStudio 설정 파일
-# RTX 3090 x2에서 Gemma3 구동용
+# LLM 설정 파일
+# RTX 3090 x2에서 Gemma3 구동용 또는 Claude Code CLI 사용
 
+# LLM Provider 선택
+llm_provider:
+  # 활성 provider: "lmstudio" 또는 "claude_code"
+  active: "claude_code"
+
+# LMStudio 설정 (llm_provider.active: "lmstudio" 일 때 사용)
 llm_server:
   # LMStudio API 엔드포인트
   # "auto"로 설정하면 WSL 환경에서 Windows 호스트 IP를 자동 감지
@@ -52,3 +58,17 @@ simulation_defaults:
 
   # LLM 호출 여부 (디버깅용)
   use_llm: true            # false면 더미 데이터 사용
+
+# Claude Code CLI 설정 (llm_provider.active: "claude_code" 일 때 사용)
+claude_code:
+  # 요청 타임아웃 (초)
+  timeout: 300
+
+  # Claude 모델: sonnet, opus, haiku
+  model: "sonnet"
+
+  # 최대 토큰 수 (추정용)
+  max_tokens: 2048
+
+  # 시스템 프롬프트 (선택사항)
+  # system_prompt: "당신은 역사 시뮬레이션 전문가입니다."

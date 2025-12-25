@@ -11,7 +11,9 @@ from datetime import datetime
 from core.initialization import SimulationInitializer, InteractiveInitializer
 from core.turn_orchestrator import TurnOrchestrator
 from infrastructure.disk_io_manager import DiskIOManager
-from infrastructure.llm_client import LMStudioClient, set_llm_client
+from infrastructure.llm_client import set_llm_client
+from infrastructure.llm_provider import create_llm_client
+from config import get_active_provider, get_llm_config, get_claude_code_config
 
 
 # 로깅 설정
@@ -70,10 +72,16 @@ class SimulationRunner:
         # 초기화 실행
         init_data = initializer.initialize_from_user_input(user_config)
 
-        # LLM 클라이언트 초기화 (새 연결)
-        llm_client = LMStudioClient()
+        # LLM 클라이언트 초기화 (provider 선택)
+        provider = get_active_provider()
+        if provider == 'claude_code':
+            config = get_claude_code_config()
+        else:
+            config = get_llm_config()
+
+        llm_client = create_llm_client(provider, config)
         set_llm_client(llm_client)
-        self.logger.info(f"LLM Client initialized: connected={llm_client.is_connected}")
+        self.logger.info(f"LLM Client initialized: provider={provider}, connected={llm_client.is_connected}")
 
         # 시뮬레이션 실행 준비
         disk_io = DiskIOManager(sim_dir)
