@@ -4,17 +4,27 @@
 # LLM Provider 선택
 llm_provider:
   # 활성 provider: "lmstudio" 또는 "claude_code"
-  active: "claude_code"
+  active: "lmstudio"
 
 # LMStudio 설정 (llm_provider.active: "lmstudio" 일 때 사용)
 llm_server:
   # LMStudio API 엔드포인트
   # "auto"로 설정하면 WSL 환경에서 Windows 호스트 IP를 자동 감지
   base_url: "auto"
-  port: 1234
 
-  # 사용 모델 (LMStudio에서 로드된 모델명)
-  model: "google/gemma-3-27b"
+  # 다중 모델 설정 (포트 1222에서 모델명으로 구분)
+  models:
+    - name: "model1"
+      port: 1222
+      model: "google/gemma-3-27b"     # Gemma 3 27B 모델
+
+    - name: "model2"
+      port: 1222
+      model: "openai/gpt-oss-20b"     # GPT OSS 20B 모델
+
+  # 기본 모델 (하나의 포트만 사용할 경우)
+  # port: 1234
+  # model: "google/gemma-3-27b"
 
   # 생성 파라미터
   temperature: 0.9          # 높은 창의성 (0.0 ~ 2.0)

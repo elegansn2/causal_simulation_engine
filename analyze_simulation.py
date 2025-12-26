@@ -1,261 +1,258 @@
+#!/usr/bin/env python3
 """
 시뮬레이션 결과 분석 스크립트
-최근 실행된 시뮬레이션에 대한 종합 리포트 및 Entity Lineage Life Story 생성
+5턴 시뮬레이션의 엔티티 상태 변화를 분석하고 가장 극적인 인생을 산 사람을 찾는다.
 """
 
 import json
-import sys
-import io
 from pathlib import Path
-from datetime import datetime
+from collections import defaultdict
+import statistics
 
-# UTF-8 인코딩 설정
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
+def load_entity(entity_file):
+    """엔티티 JSON 파일 로드"""
+    with open(entity_file, 'r', encoding='utf-8') as f:
+        return json.load(f)
 
-def load_json_safe(file_path):
-    """JSON 파일 안전하게 로드"""
-    try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading {file_path}: {e}")
-        return None
+def calculate_drama_score(entity_data):
+    """엔티티의 "극적" 점수를 계산"""
+    if not entity_data.get('state_history') or len(entity_data['state_history']) < 2:
+        return 0
+
+    states = entity_data['state_history']
+    turns = sorted([int(k) for k in states.keys()])
+
+    if len(turns) < 2:
+        return 0
+
+    first_state = states[str(turns[0])]
+    last_state = states[str(turns[-1])]
+
+    drama_score = 0
+
+    # 1. 위치 변화 (2점)
+    if first_state.get('location') != last_state.get('location'):
+        drama_score += 2
+        if first_state.get('location') == 'unknown' or last_state.get('location') == 'unknown':
+            drama_score += 1  # 미지의 장소로 이동하면 더 드라마틱
+
+    # 2. 직업 변화 (3점)
+    if first_state.get('occupation') != last_state.get('occupation'):
+        drama_score += 3
+        if first_state.get('occupation') is None and last_state.get('occupation') is not None:
+            drama_score += 2  # 무직에서 직업을 얻으면 더 드라마틱
+
+    # 3. 부의 변화 (3점)
+    wealth_change = abs(last_state.get('wealth', 0) - first_state.get('wealth', 0))
+    if wealth_change > 0.3:
+        drama_score += 3
+    elif wealth_change > 0.1:
+        drama_score += 1
+
+    # 4. 사회 지위 변화 (3점)
+    status_change = abs(last_state.get('social_status', 0) - first_state.get('social_status', 0))
+    if status_change > 0.3:
+        drama_score += 3
+    elif status_change > 0.1:
+        drama_score += 1
+
+    # 5. 정서 상태 변화 (2점)
+    if first_state.get('emotional_state') != last_state.get('emotional_state'):
+        if first_state.get('emotional_state') == 'neutral' or last_state.get('emotional_state') == 'neutral':
+            drama_score += 1
+        else:
+            drama_score += 2
+
+    # 6. 건강 상태 변화 (4점 - 매우 드라마틱)
+    health_change = abs(last_state.get('health', 1) - first_state.get('health', 1))
+    if health_change > 0.5:
+        drama_score += 4
+    elif health_change > 0:
+        drama_score += 2
+
+    # 7. 생사 관계 (5점 - 매우 매우 드라마틱)
+    if not last_state.get('is_alive') and first_state.get('is_alive'):
+        drama_score += 5
+
+    # 8. 현재 목표의 변화 (2점)
+    goals_changed = first_state.get('current_goals', []) != last_state.get('current_goals', [])
+    if goals_changed:
+        drama_score += 2
+        if len(last_state.get('current_goals', [])) > len(first_state.get('current_goals', [])):
+            drama_score += 1
+
+    # 9. 갈등의 발생 (3점)
+    conflicts_count = len(last_state.get('active_conflicts', []))
+    if conflicts_count > 0:
+        drama_score += min(3, conflicts_count)
+
+    # 10. 비밀 (2점)
+    secrets_count = len(last_state.get('secrets', []))
+    if secrets_count > 0:
+        drama_score += min(2, secrets_count)
+
+    # 11. 관계 감정의 변화 (1점)
+    if first_state.get('relationship_sentiments') != last_state.get('relationship_sentiments'):
+        drama_score += 1
+
+    return drama_score
 
 def analyze_simulation(sim_dir):
     """시뮬레이션 분석"""
-    sim_path = Path(sim_dir)
+    entities_dir = sim_dir / 'entities'
 
-    print("=" * 80)
-    print("인과추론 시뮬레이션 엔진 - 종합 분석 리포트")
-    print("=" * 80)
-    print(f"\n시뮬레이션 디렉토리: {sim_path.name}\n")
+    results = []
 
-    # 1. 설정 정보 로드
-    config_file = sim_path / 'config' / 'simulation_config.json'
-    config = load_json_safe(config_file)
+    # 모든 엔티티 파일 로드
+    for rank_dir in ['s_rank', 'a_rank', 'b_rank']:
+        rank_path = entities_dir / rank_dir
+        if not rank_path.exists():
+            continue
 
-    if config:
-        cfg = config.get('config', {})
-        print("📋 시뮬레이션 설정")
-        print("-" * 80)
-        print(f"시뮬레이션 ID: {cfg.get('simulation_id')}")
-        print(f"기간: {cfg.get('start_year')} ~ {cfg.get('end_year')}")
-        print(f"초기 인구: {cfg.get('initial_population')}")
-        print(f"목표 인구: {cfg.get('target_population')}")
-        print(f"장소: {cfg.get('location_description')}")
-        print(f"문화 맥락: {cfg.get('cultural_context')}")
-        print(f"주인공: {cfg.get('protagonist_name')} (출생: {cfg.get('protagonist_birth_year')})")
-        print(f"연간 턴 수: {cfg.get('turns_per_year')}")
-        print(f"LLM 온도: {cfg.get('llm_temperature')}")
-        print(f"생성 시각: {cfg.get('created_at')}")
-        print()
+        for entity_file in rank_path.glob('*.json'):
+            try:
+                entity = load_entity(entity_file)
+                drama_score = calculate_drama_score(entity)
 
-    # 2. Turn 파일 분석
-    turns_dir = sim_path / 'turns'
-    turn_files = sorted(turns_dir.glob('turn_*.json'))
+                # 상태 변화 정보 추출
+                if entity.get('state_history'):
+                    states = entity['state_history']
+                    turns = sorted([int(k) for k in states.keys()])
 
-    print(f"📊 실행 통계")
-    print("-" * 80)
-    print(f"총 실행 Turn 수: {len(turn_files)}")
+                    if turns:
+                        first_state = states[str(turns[0])]
+                        last_state = states[str(turns[-1])]
 
-    if turn_files:
-        # 첫 번째와 마지막 Turn 로드
-        first_turn = load_json_safe(turn_files[0])
-        last_turn = load_json_safe(turn_files[-1])
+                        results.append({
+                            'name': entity.get('name', 'Unknown'),
+                            'id': entity.get('id'),
+                            'rank': rank_dir.replace('_rank', '').upper(),
+                            'birth_year': entity.get('birth_year'),
+                            'importance': entity.get('importance'),
+                            'drama_score': drama_score,
+                            'first_state': first_state,
+                            'last_state': last_state,
+                            'turns_count': len(turns),
+                            'entity_type': entity.get('entity_type'),
+                            'personality': entity.get('personality'),
+                            'all_states': states
+                        })
+            except Exception as e:
+                print(f"Error loading {entity_file}: {e}")
 
-        if first_turn and last_turn:
-            print(f"시작 Turn: {first_turn.get('turn_number')} (Year {first_turn.get('timestamp', {}).get('year')})")
-            print(f"마지막 Turn: {last_turn.get('turn_number')} (Year {last_turn.get('timestamp', {}).get('year')})")
+    # 드라마 점수로 정렬
+    results.sort(key=lambda x: x['drama_score'], reverse=True)
 
-            # World State 변화
-            if 'world_state' in first_turn and 'world_state' in last_turn:
-                ws_first = first_turn['world_state']
-                ws_last = last_turn['world_state']
+    return results
 
-                print(f"\n🌍 World State 변화")
-                print(f"  인구: {ws_first.get('population', 0)} → {ws_last.get('population', 0)}")
-                print(f"  총 부: {ws_first.get('total_wealth', 0):.2f} → {ws_last.get('total_wealth', 0):.2f}")
-                print(f"  사회 긴장: {ws_first.get('social_tension', 0):.2f} → {ws_last.get('social_tension', 0):.2f}")
-                print(f"  안정성: {ws_first.get('stability_index', 0):.2f} → {ws_last.get('stability_index', 0):.2f}")
+def format_result(result, index):
+    """결과 포맷팅"""
+    output = f"\n{'='*70}\n"
+    output += f"🎭 TOP {index}: {result['name']} ({result['rank']} Rank)\n"
+    output += f"{'='*70}\n"
+    output += f"드라마 점수: {result['drama_score']}\n"
+    output += f"태어난 해: {result['birth_year']}\n"
+    output += f"중요도: {result['importance']}\n"
+    output += f"엔티티 유형: {result['entity_type']}\n"
 
-            # 이벤트 통계
-            total_events = sum(len(load_json_safe(tf).get('events', [])) for tf in turn_files)
-            print(f"\n📝 이벤트 통계")
-            print(f"  총 생성 이벤트: {total_events}")
-            print(f"  Turn당 평균: {total_events / len(turn_files):.1f}")
+    # 성격 특성
+    if result.get('personality'):
+        personality = result['personality']
+        if personality.get('traits'):
+            output += f"특성: {', '.join(personality['traits'])}\n"
+        if personality.get('values'):
+            output += f"가치관: {', '.join(personality['values'])}\n"
+        if personality.get('desires'):
+            output += f"욕망: {', '.join(personality['desires'])}\n"
+        if personality.get('fears'):
+            output += f"두려움: {', '.join(personality['fears'])}\n"
 
-    print()
+    output += f"\n--- 인생 변화 (Turn 0 → Turn 4) ---\n"
 
-    # 3. Entity 분석
-    entities_dir = sim_path / 'entities'
-    entity_counts = {}
-    all_entities = []
+    first = result['first_state']
+    last = result['last_state']
 
-    for rank in ['s_rank', 'a_rank', 'b_rank', 'c_rank']:
-        rank_dir = entities_dir / rank
-        if rank_dir.exists():
-            entity_files = list(rank_dir.glob('*.json'))
-            entity_counts[rank.upper().replace('_RANK', '')] = len(entity_files)
+    # 주요 변화 표시
+    output += f"\n📍 위치: {first.get('location', 'unknown')} → {last.get('location', 'unknown')}\n"
 
-            # Entity 정보 수집
-            for ef in entity_files:
-                entity = load_json_safe(ef)
-                if entity:
-                    all_entities.append(entity)
+    output += f"💼 직업: {first.get('occupation') or '없음'} → {last.get('occupation') or '없음'}\n"
 
-    print(f"👥 Entity 통계")
-    print("-" * 80)
-    print(f"총 Entity 수: {sum(entity_counts.values())}")
-    for rank, count in entity_counts.items():
-        print(f"  {rank} Rank: {count}")
+    output += f"💰 부의 정도: {first.get('wealth', 0):.2f} → {last.get('wealth', 0):.2f}\n"
 
-    # 생존 분석
-    if last_turn:
-        current_year = last_turn.get('timestamp', {}).get('year', 0)
-        living = [e for e in all_entities if e.get('death_year') is None or e.get('death_year') > current_year]
-        dead = [e for e in all_entities if e.get('death_year') and e.get('death_year') <= current_year]
+    output += f"🏆 사회 지위: {first.get('social_status', 0):.2f} → {last.get('social_status', 0):.2f}\n"
 
-        print(f"\n생존 현황 (Year {current_year}):")
-        print(f"  생존: {len(living)}")
-        print(f"  사망: {len(dead)}")
+    output += f"💓 정서 상태: {first.get('emotional_state', 'neutral')} → {last.get('emotional_state', 'neutral')}\n"
 
-    print()
+    output += f"🏥 건강: {first.get('health', 1):.2f} → {last.get('health', 1):.2f}\n"
 
-    # 4. Checkpoint 정보
-    checkpoints_dir = sim_path / 'checkpoints'
-    if checkpoints_dir.exists():
-        checkpoints = sorted(checkpoints_dir.glob('checkpoint_*'))
-        print(f"💾 체크포인트")
-        print("-" * 80)
-        print(f"총 체크포인트 수: {len(checkpoints)}")
+    output += f"👁️ 나이: {first.get('age', '불명')} → {last.get('age', '불명')}\n"
 
-        for cp in checkpoints[:3]:  # 최근 3개만
-            meta_file = cp / 'meta.json'
-            if meta_file.exists():
-                meta = load_json_safe(meta_file)
-                if meta:
-                    print(f"  {cp.name}: Turn {meta.get('turn_number')}, Year {meta.get('year')}, {meta.get('entity_count')} entities")
+    # 갈등 상황
+    if last.get('active_conflicts'):
+        output += f"⚔️ 현재 갈등: {', '.join(last['active_conflicts'])}\n"
 
-    print()
+    # 비밀
+    if last.get('secrets'):
+        output += f"🤐 비밀 ({len(last['secrets'])}개)\n"
 
-    return all_entities, config, last_turn
+    # 목표
+    if last.get('current_goals'):
+        output += f"🎯 현재 목표: {', '.join(last['current_goals'])}\n"
 
-def generate_entity_lineage_story(entities, config):
-    """Entity Lineage Life Story 생성"""
-    print("\n" + "=" * 80)
-    print("Entity Lineage & Life Story")
-    print("=" * 80)
+    return output
 
-    # S-rank 주인공 찾기
-    cfg = config.get('config', {})
-    protagonist_name = cfg.get('protagonist_name', '김철수')
+def print_summary(results):
+    """분석 요약"""
+    print("\n" + "="*70)
+    print("📊 5턴 시뮬레이션 분석 결과")
+    print("="*70)
 
-    # 주인공 찾기
-    protagonist = None
-    for e in entities:
-        if e.get('name') == protagonist_name and e.get('importance') == 'S':
-            protagonist = e
-            break
+    print(f"총 엔티티 수: {len(results)}")
 
-    # 주인공이 없으면 첫 번째 S-rank 선택
-    if not protagonist:
-        for e in entities:
-            if e.get('importance') == 'S' and e.get('birth_year', 9999) < 1900:
-                protagonist = e
-                break
+    # 랭크별 통계
+    rank_counts = defaultdict(int)
+    for r in results:
+        rank_counts[r['rank']] += 1
 
-    if not protagonist:
-        protagonist = entities[0] if entities else None
+    print("\n랭크별 엔티티:")
+    for rank in ['S', 'A', 'B']:
+        if rank in rank_counts:
+            print(f"  {rank} Rank: {rank_counts[rank]}명")
 
-    if not protagonist:
-        print("❌ 분석할 Entity가 없습니다.")
-        return
+    # 드라마 점수 통계
+    scores = [r['drama_score'] for r in results]
+    if scores:
+        print(f"\n드라마 점수 통계:")
+        print(f"  최고: {max(scores)}")
+        print(f"  최저: {min(scores)}")
+        print(f"  평균: {statistics.mean(scores):.2f}")
+        print(f"  중앙값: {statistics.median(scores):.2f}")
 
-    print(f"\n주인공: {protagonist.get('name', 'Unknown')}")
-    print("-" * 80)
-
-    # 기본 정보
-    print(f"📇 기본 정보")
-    print(f"  ID: {protagonist.get('id')}")
-    print(f"  이름: {protagonist.get('name')}")
-    print(f"  출생: {protagonist.get('birth_year')}")
-    print(f"  사망: {protagonist.get('death_year', '생존 중')}")
-    print(f"  성별: {protagonist.get('gender')}")
-    print(f"  민족: {protagonist.get('ethnicity')}")
-    print(f"  중요도: {protagonist.get('importance')}")
-
-    # 성격
-    personality = protagonist.get('personality', {})
-    print(f"\n🧠 성격")
-    print(f"  특성: {', '.join(personality.get('traits', []))}")
-    print(f"  가치관: {', '.join(personality.get('values', []))}")
-    print(f"  두려움: {', '.join(personality.get('fears', []))}")
-    print(f"  욕망: {', '.join(personality.get('desires', []))}")
-
-    # State 변화
-    state_history = protagonist.get('state_history', {})
-    if state_history:
-        print(f"\n📈 상태 변화 ({len(state_history)} turns)")
-
-        # 첫 번째와 마지막 상태
-        turns = sorted([int(k) for k in state_history.keys()])
-        if turns:
-            first_state = state_history[str(turns[0])]
-            last_state = state_history[str(turns[-1])]
-
-            print(f"  Turn {turns[0]} → Turn {turns[-1]}")
-            print(f"    위치: {first_state.get('location', 'Unknown')} → {last_state.get('location', 'Unknown')}")
-            print(f"    건강: {first_state.get('health', 0):.2f} → {last_state.get('health', 0):.2f}")
-            print(f"    부: {first_state.get('wealth', 0):.2f} → {last_state.get('wealth', 0):.2f}")
-            print(f"    사회적 지위: {first_state.get('social_status', 0):.2f} → {last_state.get('social_status', 0):.2f}")
-            print(f"    직업: {first_state.get('occupation', 'None')} → {last_state.get('occupation', 'None')}")
-            print(f"    감정 상태: {first_state.get('emotional_state', 'Unknown')} → {last_state.get('emotional_state', 'Unknown')}")
-
-    # Life Events
-    life_events = protagonist.get('life_events', [])
-    print(f"\n📖 주요 생애 사건 ({len(life_events)}개)")
-    if life_events:
-        for i, event in enumerate(life_events[:10]):  # 최대 10개만
-            print(f"  {i+1}. {event}")
-    else:
-        print("  (아직 기록된 생애 사건이 없습니다)")
-
-    # Relationships
-    relationships = protagonist.get('relationships', {})
-    if relationships:
-        print(f"\n👫 관계")
-        for rel_id, rel_type in list(relationships.items())[:5]:
-            print(f"  {rel_id[:8]}... : {rel_type}")
-
-    print()
-
-def main():
-    # 최신 시뮬레이션 디렉토리 찾기
-    simulations_dir = Path('./simulations')
-
-    if len(sys.argv) > 1:
-        sim_dir = Path(sys.argv[1])
-    else:
-        # 가장 최근 시뮬레이션 선택
-        sims = sorted(simulations_dir.glob('simulation_*'), reverse=True)
-        if not sims:
-            print("시뮬레이션을 찾을 수 없습니다.")
-            sys.exit(1)
-        sim_dir = sims[0]
-
-    print(f"\n분석 대상: {sim_dir}\n")
-
-    # 분석 실행
-    entities, config, last_turn = analyze_simulation(sim_dir)
-
-    # Lineage & Life Story 생성
-    if entities and config:
-        generate_entity_lineage_story(entities, config)
-
-    print("\n" + "=" * 80)
-    print("리포트 생성 완료")
-    print("=" * 80)
+    # 상위 10명
+    print(f"\n🏅 상위 10명 (드라마 점수):")
+    for i, result in enumerate(results[:10], 1):
+        print(f"  {i}. {result['name']} ({result['rank']} Rank) - {result['drama_score']} 점")
 
 if __name__ == '__main__':
-    main()
+    sim_dir = Path('/home/sbs/apps/claude/projects/causal_simulation_engine/simulations/simulation_20251226_225921')
+
+    print("시뮬레이션 분석 중...")
+    results = analyze_simulation(sim_dir)
+
+    # 요약 출력
+    print_summary(results)
+
+    # 상위 5명의 상세 정보 출력
+    print("\n" + "="*70)
+    print("🎭 가장 극적인 인생 TOP 5")
+    print("="*70)
+
+    for i, result in enumerate(results[:5], 1):
+        print(format_result(result, i))
+
+    # 결과를 JSON으로 저장
+    output_file = sim_dir / 'analysis_results.json'
+    with open(output_file, 'w', encoding='utf-8') as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+
+    print(f"\n분석 결과를 저장했습니다: {output_file}")

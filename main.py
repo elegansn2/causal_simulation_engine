@@ -58,8 +58,8 @@ class SimulationRunner:
             user_config = {
                 'start_year': 1900,
                 'end_year': 2000,
-                'initial_population': 100,
-                'target_population': 1000,
+                'initial_population': 20,
+                'target_population': 100,
                 'location_description': '마을',
                 'cultural_context': '근대 전환기',
                 'protagonist_name': '김철수',
@@ -152,7 +152,7 @@ class SimulationRunner:
         """시뮬레이션 실행"""
         self.logger.info("Starting simulation execution...")
 
-        max_turns = 40  # 프로토타입: 10년 시뮬레이션
+        max_turns = 5  # 테스트: 5턴 시뮬레이션
 
         try:
             snapshots = orchestrator.run_simulation(max_turns=max_turns)
