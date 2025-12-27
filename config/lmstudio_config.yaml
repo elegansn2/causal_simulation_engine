@@ -4,7 +4,7 @@
 llm_server:
   # LMStudio API 엔드포인트
   # "auto"로 설정하면 WSL 환경에서 Windows 호스트 IP를 자동 감지
-  base_url: "auto"
+  base_url: "http://169.254.125.182:1234/v1"
   port: 1234
 
   # 사용 모델 (LMStudio에서 로드된 모델명)

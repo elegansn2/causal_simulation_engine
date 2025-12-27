@@ -16,6 +16,23 @@ logger = logging.getLogger(__name__)
 
 def get_wsl_host_ip() -> str:
     """WSL 환경에서 Windows 호스트 IP를 자동으로 감지"""
+    # 방법 0: LM Studio IP 직접 지정 (우선순위 최상)
+    # 스크린샷에서 확인된 LM Studio IP
+    lmstudio_ip = "169.254.125.182"
+
+    # 먼저 이 IP가 연결 가능한지 테스트
+    try:
+        import socket
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(1)
+        result = sock.connect_ex((lmstudio_ip, 1234))
+        sock.close()
+        if result == 0:
+            logger.info(f"LM Studio IP 직접 연결 성공: {lmstudio_ip}")
+            return lmstudio_ip
+    except Exception as e:
+        logger.debug(f"LM Studio IP 직접 연결 실패: {e}")
+
     # WSL 환경인지 확인
     try:
         with open('/proc/version', 'r') as f:
