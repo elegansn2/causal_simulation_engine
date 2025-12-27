@@ -56,3 +56,4 @@ Thumbs.db
 # API logs
 llm_api_calls.log
 llm_api_calls_summary.json
+.windows_ip

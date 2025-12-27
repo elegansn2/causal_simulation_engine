@@ -16,22 +16,67 @@ logger = logging.getLogger(__name__)
 
 def get_wsl_host_ip() -> str:
     """WSL 환경에서 Windows 호스트 IP를 자동으로 감지"""
-    # 방법 0: LM Studio IP 직접 지정 (우선순위 최상)
-    # 스크린샷에서 확인된 LM Studio IP
-    lmstudio_ip = "169.254.125.182"
+    import os
 
-    # 먼저 이 IP가 연결 가능한지 테스트
+    # 방법 0: .windows_ip 파일에서 읽기 (Task Scheduler로 저장된 IP)
+    ip_file = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.windows_ip')
+    if os.path.exists(ip_file):
+        try:
+            with open(ip_file, 'r') as f:
+                host_ip = f.read().strip()
+                if host_ip and not host_ip.startswith('127.'):
+                    # 연결 테스트
+                    import socket
+                    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    sock.settimeout(1)
+                    result = sock.connect_ex((host_ip, 1234))
+                    sock.close()
+                    if result == 0:
+                        logger.info(f"Windows IP 파일에서 읽기 성공: {host_ip}")
+                        return host_ip
+                    else:
+                        logger.debug(f"저장된 IP {host_ip}에서 연결 실패")
+        except Exception as e:
+            logger.debug(f".windows_ip 파일 읽기 실패: {e}")
+
+    # 방법 1: WSL2의 호스트 IP 동적 감지
+    # /etc/resolv.conf의 nameserver가 Windows 호스트 IP
     try:
-        import socket
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(1)
-        result = sock.connect_ex((lmstudio_ip, 1234))
-        sock.close()
-        if result == 0:
-            logger.info(f"LM Studio IP 직접 연결 성공: {lmstudio_ip}")
-            return lmstudio_ip
+        with open('/etc/resolv.conf', 'r') as f:
+            for line in f:
+                if line.strip().startswith('nameserver'):
+                    host_ip = line.split()[1]
+                    # 127.0.0.x는 건너뛰기
+                    if not host_ip.startswith('127.'):
+                        # 연결 테스트
+                        import socket
+                        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                        sock.settimeout(1)
+                        result = sock.connect_ex((host_ip, 1234))
+                        sock.close()
+                        if result == 0:
+                            logger.info(f"Windows 호스트 IP 감지 성공: {host_ip}")
+                            return host_ip
+                        else:
+                            logger.debug(f"IP {host_ip}에서 포트 1234 연결 실패")
     except Exception as e:
-        logger.debug(f"LM Studio IP 직접 연결 실패: {e}")
+        logger.debug(f"resolv.conf에서 호스트 IP 감지 실패: {e}")
+
+    # 방법 1: 고정 IP 시도 (폴백)
+    # 이전에 작동했던 IP 범위 시도
+    fallback_ips = ["169.254.125.182", "172.18.176.1", "192.168.65.1"]
+    for ip in fallback_ips:
+        try:
+            import socket
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(1)
+            result = sock.connect_ex((ip, 1234))
+            sock.close()
+            if result == 0:
+                logger.info(f"폴백 IP 연결 성공: {ip}")
+                return ip
+        except Exception as e:
+            continue
 
     # WSL 환경인지 확인
     try:
